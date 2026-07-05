@@ -1,7 +1,7 @@
 ---
 title: Voxel Valley 過山車 3D 小遊戲製作記錄
 date: 2026-06-11
-updated: 2026-06-11
+updated: 2026-07-06
 status: prototype
 tags:
   - project/design
@@ -496,3 +496,77 @@ Drei 的 `Environment preset="sunset"` 會非同步取得 HDR 環境資源。瀏
 這個專案已由「可愛體素地圖原型」演進成具備完整世界觀、收集玩法與公開部署效能策略的瀏覽器 3D 作品。後續優化的重點不只是降低畫質，而是依裝置能力分配成本、減少 draw calls、避免不必要的即時燈光與陰影，以及確保背景分頁、Headless 瀏覽器和 Vercel 預覽環境都能得到可靠結果。
 
 目前版本已適合推送至 GitHub，並以 Vercel 作為公開作品展示。
+
+---
+
+## 2026-07-06 場景視覺與動效改造
+
+使用者反映場景「有點醜、動效不夠」，本階段針對光照、地面層次與全場景動效做一輪改造（commit `1fc63c5`）。
+
+> [!success] 本階段完成項目
+> 光照對比重做、草地層次、遠景山丘、8 種新動效、星星收集爆裂特效、UI 微動效，全部通過 Playwright 渲染驗證。
+
+### 視覺改進
+
+- 光照重做：半球光強度由 2.3 降為 1.8 拉出對比，主方向光改暖色 `#fff0d0` 並升為 3.1，新增一盞冷色補光 `#b7d8ff` 由反方向打入，物件立體感明顯提升。
+- 地面由單一素色改為草綠 `#ddedbd`，疊加 12 塊深淺草叢色塊與 46 朵 `InstancedMesh` 小花。
+- 地圖外圍新增 8 座壓扁的低多邊形遠景山丘，落在霧區內自然柔化，地平線不再空蕩。
+- 星星加半透明光暈外殼；道路兩側發光邊線改為共用材質，`emissiveIntensity` 隨時間呼吸脈動。
+
+### 新增動效
+
+| 元素 | 動效 |
+|---|---|
+| 天空 | 6 朵程序化雲以不同速度飄移，越界循環 |
+| 蝴蝶 | 5 隻繞圈飛行、翅膀 13Hz 拍動、高度波浪起伏 |
+| 城堡 | 四面旗幟以 sine 波飄動（旗桿為軸心） |
+| 獨角獸 | 身體呼吸縮放 + 輕微點頭 |
+| 巨型花朵 | 花頭隨風搖曳 |
+| 池塘 | 兩圈白色漣漪由內向外擴散淡出 |
+| 南瓜馬車 | 過彎傾斜（前瞻切線叉積算轉向 + lerp 平滑）、行駛彈跳、`Sparkles` 魔法粒子尾跡 |
+| 星星收集 | 線框八面體爆裂 + 水平擴散光環，0.55 秒生命週期 |
+| 鏡頭 | 行駛中地圖視角以 `autoRotate` 緩慢環繞 |
+| HUD | 分數彈跳（key 觸發 CSS 動畫）、星星徽章呼吸光暈，均支援 `prefers-reduced-motion` |
+
+### 關鍵實作備忘
+
+- 馬車傾斜用 `rotation.order = 'YXZ'`，讓 roll 疊加在 yaw 之後成為「相對行進方向」的側傾。
+- 轉向量由目前切線與前方 1.5% 進度處切線的叉積 y 分量計算，clamp ±0.3 rad。
+- 收集爆裂特效由 `StarTrail` 內部 state 管理生成與回收，不污染全域遊戲狀態。
+
+### 踩坑記錄
+
+#### [2026-07-06] 遠景山丘比例失控變成巨大灰球
+- **問題**：第一版遠景山丘（半徑 6–9 的球體）放在地圖邊緣 z≈-36，從預設地圖視角看變成佔滿畫面上緣的巨大灰球，比改造前更醜。
+- **根因**：只憑座標數字推斷比例，沒有先從實際鏡頭視角驗證；球體未壓扁，讀起來是「球」不是「丘」。
+- **解法**：`scale=[1.25, .55, 1]` 壓扁、整組推遠到 z≈-50 / x≈±55、下沉到 y=-3.5，讓霧（72–128）自然柔化。
+- **預防**：新增遠景/大型物件後，一律先截圖再調參，不要盲改兩輪以上。
+
+#### [2026-07-06] Node ESM 腳本吃不到全域 playwright
+- **問題**：驗證腳本 `import 'playwright'` 找不到模組，設 `NODE_PATH` 也無效。
+- **根因**：Node 的 ESM resolver 不理會 `NODE_PATH`（只有 CJS 認）。
+- **解法**：直接用絕對路徑 import：`import { chromium } from 'file:///C:/Users/tingy/AppData/Roaming/npm/node_modules/playwright/index.mjs'`。
+
+#### [2026-07-06] Headless 驗證時畫質自動降到 LOW
+- **問題**：Playwright headless 截圖過程中 `PerformanceGuard` 由 HIGH 一路降到 LOW。
+- **根因**：headless Chromium 用 SwiftShader 軟體渲染，FPS 天生低於 42 門檻，是自適應機制的預期行為，不是效能回歸。
+- **注意**：實機 GPU 的效能結論不能從 headless 推斷；若實機也降級，候選方案是把雲朵/蝴蝶數量納入 quality 分級。
+
+### 驗證紀錄
+
+- [x] `tsc -b --noEmit` 通過。
+- [x] `vite build` 通過（App chunk 26.5 kB）。
+- [x] Playwright 截圖：地圖視角、行駛中、Chase 視角三張，場景元素齊全。
+- [x] 行駛中相隔 1.2 秒兩幀 pixel diff 顯著非零，證實動畫實際在動。
+- [x] Console 零錯誤。
+
+新增預覽圖：
+
+- `D:\VibeCoding\mountain-coaster\preview-improved-map.png`
+- `D:\VibeCoding\mountain-coaster\preview-improved-chase.png`
+
+### 待辦狀態更新
+
+- [x] 加入雲朵、蝴蝶等環境動效提高場景生命力。
+- [x] 星星收集回饋特效。
+- [ ] 雲朵/蝴蝶數量納入 quality 分級（若實機出現降級再做）。
