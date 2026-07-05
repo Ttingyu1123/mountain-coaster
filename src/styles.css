@@ -77,6 +77,12 @@ canvas { display: block; }
   background: linear-gradient(145deg, #edb74d, #f8d66c);
   box-shadow: 0 0 18px rgba(255, 221, 102, .6);
   font-size: 25px;
+  animation: star-glow 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes star-glow {
+  from { box-shadow: 0 0 10px rgba(255, 221, 102, .4); }
+  to { box-shadow: 0 0 26px rgba(255, 221, 102, .85); }
 }
 
 .score-card div {
@@ -88,6 +94,11 @@ canvas { display: block; }
 .score-card strong {
   color: #fff;
   font: 34px/1 'DM Serif Display', serif;
+  animation: score-pop .38s cubic-bezier(.2, .8, .2, 1);
+}
+
+@keyframes score-pop {
+  0% { transform: scale(1.55); color: #ffe873; }
 }
 
 .score-card small {
@@ -163,6 +174,10 @@ canvas { display: block; }
 .toolbar button:hover {
   background: #69598b;
   transform: translateY(-2px);
+}
+
+.toolbar button:active {
+  transform: translateY(0) scale(.94);
 }
 
 .toolbar .icon {
@@ -259,5 +274,7 @@ canvas { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .toolbar button,
   .progress-track i { transition: none; }
-  .victory { animation: none; }
+  .victory,
+  .score-star,
+  .score-card strong { animation: none; }
 }

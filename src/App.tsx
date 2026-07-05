@@ -185,6 +185,23 @@ function Crystal({ position, color = '#b592e8', scale = 1 }: {
   )
 }
 
+function WavingFlag({ phase }: { phase: number }) {
+  const flag = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (!flag.current) return
+    flag.current.rotation.y = Math.sin(clock.elapsedTime * 2.6 + phase) * .5
+    flag.current.scale.x = .88 + Math.sin(clock.elapsedTime * 5.4 + phase) * .12
+  })
+  return (
+    <group ref={flag} position={[0, 8.55, 0]}>
+      <mesh position-x={.38}>
+        <planeGeometry args={[.75, .45]} />
+        <meshBasicMaterial color="#f59aaa" side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  )
+}
+
 function Castle() {
   const towers = [[-4, -2.5], [4, -2.5], [-4, 2.5], [4, 2.5]] as const
   return (
@@ -211,10 +228,7 @@ function Castle() {
             <cylinderGeometry args={[.06, .06, 1.2, 6]} />
             <meshStandardMaterial color="#d7a14d" />
           </mesh>
-          <mesh position={[.35, 8.55, 0]}>
-            <planeGeometry args={[.75, .45]} />
-            <meshBasicMaterial color="#f59aaa" side={THREE.DoubleSide} />
-          </mesh>
+          <WavingFlag phase={index * 1.7} />
         </group>
       ))}
       <mesh position={[0, 1.3, 2.56]}>
@@ -273,6 +287,10 @@ function GiantFlower({ position, color, scale = 1 }: {
   color: string
   scale?: number
 }) {
+  const head = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (head.current) head.current.rotation.z = Math.sin(clock.elapsedTime * .9 + position[0] + position[2]) * .09
+  })
   return (
     <group position={position} scale={scale}>
       <mesh position-y={2.5} castShadow>
@@ -283,7 +301,7 @@ function GiantFlower({ position, color, scale = 1 }: {
         <sphereGeometry args={[.8, 10, 6]} />
         <meshStandardMaterial color="#78bd80" flatShading />
       </mesh>
-      <group position-y={5.2} rotation-x={-.15}>
+      <group ref={head} position-y={5.2} rotation-x={-.15}>
         {Array.from({ length: 8 }, (_, i) => {
           const angle = i / 8 * Math.PI * 2
           return (
@@ -307,8 +325,16 @@ function Unicorn({ position, rotation = 0, color = '#fff7fa' }: {
   rotation?: number
   color?: string
 }) {
+  const body = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    if (!body.current) return
+    const t = clock.elapsedTime * 1.7 + position[0]
+    body.current.scale.y = 1 + Math.sin(t) * .022
+    body.current.rotation.x = Math.sin(t * .6) * .03
+  })
   return (
     <group position={position} rotation-y={rotation}>
+      <group ref={body}>
       <mesh position-y={1.4} scale={[1.5, .85, .75]} castShadow>
         <sphereGeometry args={[1, 16, 10]} />
         <meshStandardMaterial color={color} />
@@ -345,7 +371,182 @@ function Unicorn({ position, rotation = 0, color = '#fff7fa' }: {
         <sphereGeometry args={[.08, 8, 6]} />
         <meshBasicMaterial color="#3f3a52" />
       </mesh>
+      </group>
     </group>
+  )
+}
+
+function Clouds({ count = 6 }: { count?: number }) {
+  const refs = useRef<(THREE.Group | null)[]>([])
+  const clouds = useMemo(() => Array.from({ length: count }, (_, index) => ({
+    y: 17 + seeded(index, 31) * 8,
+    z: -14 - seeded(index, 32) * 24,
+    offset: seeded(index, 33) * 96,
+    scale: 1.2 + seeded(index, 34) * 1.4,
+    speed: .5 + seeded(index, 35) * .7,
+  })), [count])
+
+  useFrame(({ clock }) => {
+    refs.current.forEach((cloud, index) => {
+      if (!cloud) return
+      const { offset, speed } = clouds[index]
+      cloud.position.x = ((offset + clock.elapsedTime * speed) % 96) - 48
+    })
+  })
+
+  const puffs = [
+    [0, 0, 0, 1.5], [1.35, .25, .2, 1.05], [-1.4, .12, -.15, 1.15], [.35, .58, .1, .92],
+  ] as const
+
+  return (
+    <>
+      {clouds.map((cloud, index) => (
+        <group
+          key={index}
+          ref={node => { refs.current[index] = node }}
+          position={[0, cloud.y, cloud.z]}
+          scale={cloud.scale}
+        >
+          {puffs.map(([x, y, z, s], puffIndex) => (
+            <mesh key={puffIndex} position={[x, y, z]} scale={[s * 1.35, s * .72, s]}>
+              <sphereGeometry args={[1, 10, 8]} />
+              <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={.14} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </>
+  )
+}
+
+function Butterfly({ center, radius, speed, color, phase }: {
+  center: [number, number, number]
+  radius: number
+  speed: number
+  color: string
+  phase: number
+}) {
+  const group = useRef<THREE.Group>(null)
+  const left = useRef<THREE.Group>(null)
+  const right = useRef<THREE.Group>(null)
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime * speed + phase
+    if (group.current) {
+      group.current.position.set(
+        center[0] + Math.cos(t) * radius,
+        center[1] + Math.sin(t * 2.3) * .7,
+        center[2] + Math.sin(t) * radius,
+      )
+      group.current.rotation.y = Math.atan2(-Math.sin(t), Math.cos(t))
+    }
+    const flap = Math.sin(clock.elapsedTime * 13 + phase) * .8
+    if (left.current) left.current.rotation.z = flap
+    if (right.current) right.current.rotation.z = -flap
+  })
+
+  return (
+    <group ref={group} scale={.6}>
+      <mesh rotation-x={Math.PI / 2}>
+        <capsuleGeometry args={[.09, .55, 4, 6]} />
+        <meshStandardMaterial color="#6b5f80" />
+      </mesh>
+      <group ref={left}>
+        <mesh position={[.44, 0, 0]} rotation-x={-Math.PI / 2} scale={[1.2, .78, 1]}>
+          <circleGeometry args={[.42, 10]} />
+          <meshStandardMaterial color={color} side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+      <group ref={right}>
+        <mesh position={[-.44, 0, 0]} rotation-x={-Math.PI / 2} scale={[1.2, .78, 1]}>
+          <circleGeometry args={[.42, 10]} />
+          <meshStandardMaterial color={color} side={THREE.DoubleSide} />
+        </mesh>
+      </group>
+    </group>
+  )
+}
+
+function PondRipples({ position, radius }: { position: [number, number, number]; radius: number }) {
+  const refs = useRef<(THREE.Mesh | null)[]>([])
+  const offsets = [0, .5]
+  useFrame(({ clock }) => {
+    refs.current.forEach((ring, index) => {
+      if (!ring) return
+      const t = (clock.elapsedTime * .32 + offsets[index]) % 1
+      ring.scale.setScalar(.3 + t * .68)
+      ;(ring.material as THREE.MeshBasicMaterial).opacity = .5 * (1 - t)
+    })
+  })
+  return (
+    <>
+      {offsets.map((offset, index) => (
+        <mesh
+          key={offset}
+          ref={node => { refs.current[index] = node }}
+          position={position}
+          rotation-x={-Math.PI / 2}
+        >
+          <ringGeometry args={[radius * .86, radius, 40]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={.4} depthWrite={false} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+function MeadowBlossoms({ count = 46 }: { count?: number }) {
+  const mesh = useRef<THREE.InstancedMesh>(null)
+
+  useLayoutEffect(() => {
+    if (!mesh.current) return
+    const matrix = new THREE.Matrix4()
+    const position = new THREE.Vector3()
+    const quaternion = new THREE.Quaternion()
+    const scale = new THREE.Vector3()
+    const color = new THREE.Color()
+    const palette = ['#f6a7c3', '#fbd77e', '#ffffff', '#b9a5e8']
+
+    for (let index = 0; index < count; index++) {
+      position.set(seeded(index, 51) * 60 - 30, .36, seeded(index, 52) * 42 - 21)
+      scale.setScalar(.13 + seeded(index, 53) * .12)
+      matrix.compose(position, quaternion, scale)
+      mesh.current.setMatrixAt(index, matrix)
+      mesh.current.setColorAt(index, color.set(palette[index % palette.length]))
+    }
+    mesh.current.instanceMatrix.needsUpdate = true
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
+    mesh.current.computeBoundingSphere()
+  }, [count])
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, count]}>
+      <sphereGeometry args={[1, 8, 6]} />
+      <meshStandardMaterial />
+    </instancedMesh>
+  )
+}
+
+function DistantHills() {
+  const hills = [
+    { x: -36, z: -48, r: 8, color: '#bfe0b6' },
+    { x: -12, z: -52, r: 10, color: '#cde8bb' },
+    { x: 18, z: -50, r: 9, color: '#b9dcc4' },
+    { x: 40, z: -46, r: 7.5, color: '#d2e9b8' },
+    { x: -56, z: -22, r: 7, color: '#c6e2c0' },
+    { x: 57, z: -16, r: 8, color: '#cbe5b4' },
+    { x: 54, z: 26, r: 6.5, color: '#c0ddba' },
+    { x: -55, z: 26, r: 7, color: '#d4eabf' },
+  ]
+  return (
+    <>
+      {hills.map((hill, index) => (
+        <mesh key={index} position={[hill.x, -3.5, hill.z]} scale={[1.25, .55, 1]}>
+          <sphereGeometry args={[hill.r, 12, 9]} />
+          <meshStandardMaterial color={hill.color} flatShading />
+        </mesh>
+      ))}
+    </>
   )
 }
 
@@ -411,8 +612,19 @@ function Terrain() {
       </mesh>
       <mesh position-y={.22} receiveShadow>
         <boxGeometry args={[67.3, .14, 49.3]} />
-        <meshStandardMaterial color="#e8efcf" />
+        <meshStandardMaterial color="#ddedbd" />
       </mesh>
+      {Array.from({ length: 12 }, (_, index) => (
+        <mesh
+          key={`patch-${index}`}
+          position={[seeded(index, 41) * 56 - 28, .315 + (index % 3) * .006, seeded(index, 42) * 40 - 20]}
+          rotation-x={-Math.PI / 2}
+        >
+          <circleGeometry args={[1.8 + seeded(index, 43) * 2.6, 18]} />
+          <meshStandardMaterial color={index % 2 ? '#cbe4a4' : '#eaf3cb'} />
+        </mesh>
+      ))}
+      <MeadowBlossoms />
       <mesh position={[21, .35, 13]} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[5.3, 28]} />
         <meshStandardMaterial color="#9bd8e2" roughness={.18} metalness={.08} />
@@ -449,6 +661,14 @@ function Terrain() {
       <Unicorn position={[-12, .3, -9]} rotation={.5} color="#fff2e2" />
       <Rainbow />
       <FloatingIslands />
+      <DistantHills />
+      <PondRipples position={[21, .38, 13]} radius={5.3} />
+      <PondRipples position={[-23, .38, -7]} radius={3.5} />
+      <Butterfly center={[17, 4.2, -4]} radius={4} speed={.5} color="#f78fb8" phase={0} />
+      <Butterfly center={[-10, 3.4, 9]} radius={3.2} speed={.65} color="#9fd8ea" phase={2.1} />
+      <Butterfly center={[20, 3.6, 12]} radius={4.6} speed={.42} color="#c9aff0" phase={4.2} />
+      <Butterfly center={[-20, 4, -4]} radius={3.6} speed={.58} color="#ffd98a" phase={1.2} />
+      <Butterfly center={[2, 5, 14]} radius={5.2} speed={.36} color="#ffb3c8" phase={3.3} />
     </group>
   )
 }
@@ -493,15 +713,23 @@ function Road({ curve }: { curve: THREE.CatmullRomCurve3 }) {
     return { geometry: road, edgeGeometry: edges, markers: roadMarkers }
   }, [curve])
 
+  const edgeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
+    color: '#f7d4ee',
+    emissive: '#e79ad6',
+    emissiveIntensity: .25,
+  }), [])
+
+  useFrame(({ clock }) => {
+    edgeMaterial.emissiveIntensity = .3 + (Math.sin(clock.elapsedTime * 1.8) + 1) * .2
+  })
+
   return (
     <group>
       <mesh geometry={geometry} receiveShadow castShadow>
         <meshStandardMaterial color="#8c7da8" roughness={.82} side={THREE.DoubleSide} />
       </mesh>
       {edgeGeometry.map((geometry, index) => (
-        <mesh key={index} geometry={geometry}>
-          <meshStandardMaterial color="#f5d6ed" emissive="#dfabd8" emissiveIntensity={.18} />
-        </mesh>
+        <mesh key={index} geometry={geometry} material={edgeMaterial} />
       ))}
       {markers.map(({ point, angle }, index) => (
         <mesh key={index} position={[point.x, point.y + .05, point.z]} rotation={[-Math.PI / 2, 0, -angle]}>
@@ -513,6 +741,46 @@ function Road({ curve }: { curve: THREE.CatmullRomCurve3 }) {
   )
 }
 
+function CollectBurst({ position, onDone }: {
+  position: [number, number, number]
+  onDone: () => void
+}) {
+  const shell = useRef<THREE.Mesh>(null)
+  const ring = useRef<THREE.Mesh>(null)
+  const life = useRef(0)
+  const done = useRef(false)
+
+  useFrame((_, delta) => {
+    life.current += delta
+    const t = Math.min(life.current / .55, 1)
+    if (shell.current) {
+      shell.current.scale.setScalar(.6 + t * 2.6)
+      ;(shell.current.material as THREE.MeshBasicMaterial).opacity = .85 * (1 - t)
+    }
+    if (ring.current) {
+      ring.current.scale.setScalar(.4 + t * 3.4)
+      ;(ring.current.material as THREE.MeshBasicMaterial).opacity = .6 * (1 - t)
+    }
+    if (t >= 1 && !done.current) {
+      done.current = true
+      onDone()
+    }
+  })
+
+  return (
+    <group position={position}>
+      <mesh ref={shell}>
+        <octahedronGeometry args={[.55, 0]} />
+        <meshBasicMaterial color="#fff2a1" transparent toneMapped={false} depthWrite={false} wireframe />
+      </mesh>
+      <mesh ref={ring} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[.5, .62, 24]} />
+        <meshBasicMaterial color="#ffffff" transparent toneMapped={false} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  )
+}
+
 function StarTrail({ curve, cartPosition, collected, onCollect }: {
   curve: THREE.CatmullRomCurve3
   cartPosition: React.MutableRefObject<THREE.Vector3>
@@ -520,17 +788,28 @@ function StarTrail({ curve, cartPosition, collected, onCollect }: {
   onCollect: (index: number) => void
 }) {
   const refs = useRef<(THREE.Group | null)[]>([])
+  const [bursts, setBursts] = useState<{ id: number; position: [number, number, number] }[]>([])
+  const nextBurstId = useRef(0)
   const stars = useMemo(() => Array.from({ length: STAR_COUNT }, (_, index) => ({
     index,
     point: curve.getPointAt((index + .5) / STAR_COUNT).add(new THREE.Vector3(0, 2.1, 0)),
   })), [curve])
+
+  const clearBurst = useCallback((id: number) => {
+    setBursts(current => current.filter(burst => burst.id !== id))
+  }, [])
 
   useFrame(({ clock }, delta) => {
     refs.current.forEach((star, index) => {
       if (!star || collected.has(index)) return
       star.rotation.y += delta * 1.8
       star.position.y = stars[index].point.y + Math.sin(clock.elapsedTime * 2.2 + index) * .22
-      if (star.position.distanceTo(cartPosition.current) < 2.25) onCollect(index)
+      if (star.position.distanceTo(cartPosition.current) < 2.25) {
+        const id = nextBurstId.current++
+        const burstPosition: [number, number, number] = [star.position.x, star.position.y, star.position.z]
+        setBursts(current => [...current, { id, position: burstPosition }])
+        onCollect(index)
+      }
     })
   })
 
@@ -541,10 +820,17 @@ function StarTrail({ curve, cartPosition, collected, onCollect }: {
           <group ref={node => { refs.current[index] = node }} position={point}>
             <mesh>
               <octahedronGeometry args={[.55, 0]} />
-              <meshBasicMaterial color="#fff2a1" toneMapped={false} />
+              <meshBasicMaterial color="#ffe873" toneMapped={false} />
+            </mesh>
+            <mesh scale={1.6}>
+              <octahedronGeometry args={[.55, 0]} />
+              <meshBasicMaterial color="#fff6c4" transparent opacity={.28} toneMapped={false} depthWrite={false} />
             </mesh>
           </group>
         </Float>
+      ))}
+      {bursts.map(burst => (
+        <CollectBurst key={burst.id} position={burst.position} onDone={() => clearBurst(burst.id)} />
       ))}
     </>
   )
@@ -559,8 +845,10 @@ function PumpkinCarriage({ curve, game, onLap, cartPosition }: {
   const carriage = useRef<THREE.Group>(null)
   const progress = useRef(0)
   const previous = useRef(0)
+  const roll = useRef(0)
   const position = useMemo(() => new THREE.Vector3(), [])
   const tangent = useMemo(() => new THREE.Vector3(), [])
+  const aheadTangent = useMemo(() => new THREE.Vector3(), [])
   const desiredCamera = useMemo(() => new THREE.Vector3(), [])
   const cameraTarget = useMemo(() => new THREE.Vector3(), [])
   const { camera } = useThree()
@@ -570,7 +858,7 @@ function PumpkinCarriage({ curve, game, onLap, cartPosition }: {
     previous.current = 0
   }, [game.resetKey])
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     if (!carriage.current) return
     if (game.running) progress.current = (progress.current + delta * game.speed * .00135) % 1
     if (progress.current < previous.current) onLap()
@@ -579,9 +867,18 @@ function PumpkinCarriage({ curve, game, onLap, cartPosition }: {
     curve.getPointAt(progress.current, position)
     curve.getTangentAt(progress.current, tangent).normalize()
     position.y += 1.15
-    carriage.current.position.copy(position)
-    carriage.current.rotation.y = Math.atan2(tangent.x, tangent.z)
     cartPosition.current.copy(position)
+
+    curve.getTangentAt((progress.current + .015) % 1, aheadTangent).normalize()
+    const turn = tangent.x * aheadTangent.z - tangent.z * aheadTangent.x
+    const targetRoll = game.running ? THREE.MathUtils.clamp(turn * 22, -.3, .3) : 0
+    roll.current = THREE.MathUtils.lerp(roll.current, targetRoll, 1 - Math.pow(.01, delta))
+
+    carriage.current.position.copy(position)
+    if (game.running) carriage.current.position.y += Math.sin(clock.elapsedTime * 8.5) * .055
+    carriage.current.rotation.order = 'YXZ'
+    carriage.current.rotation.y = Math.atan2(tangent.x, tangent.z)
+    carriage.current.rotation.z = roll.current
 
     if (game.cameraMode === 'chase') {
       desiredCamera.copy(tangent).multiplyScalar(-10).add(position)
@@ -631,11 +928,12 @@ function PumpkinCarriage({ curve, game, onLap, cartPosition }: {
         <meshStandardMaterial color="#d9ae5c" metalness={.2} />
       </mesh>
       <pointLight position={[0, 1.5, 1.5]} color="#ffd979" intensity={2} distance={5} />
+      <Sparkles count={16} scale={[3, 2.6, 3]} size={3.4} speed={1.5} color="#ffddf2" opacity={.9} />
     </group>
   )
 }
 
-function CameraRig({ mode }: { mode: CameraMode }) {
+function CameraRig({ mode, orbiting }: { mode: CameraMode; orbiting: boolean }) {
   const { camera } = useThree()
   const controls = useRef<any>(null)
   useEffect(() => {
@@ -656,6 +954,8 @@ function CameraRig({ mode }: { mode: CameraMode }) {
       minPolarAngle={.35}
       maxPolarAngle={1.35}
       enablePan={false}
+      autoRotate={orbiting}
+      autoRotateSpeed={.5}
     />
   ) : null
 }
@@ -733,12 +1033,14 @@ function Scene({ game, quality, collected, onCollect, onLap, onDowngrade }: {
   ), [])
   return (
     <>
-      <color attach="background" args={['#b9dff1']} />
-      <fog attach="fog" args={['#c4def1', 76, 130]} />
-      <hemisphereLight intensity={2.3} color="#fff5e2" groundColor="#8d83a2" />
+      <color attach="background" args={['#a8dcf5']} />
+      <fog attach="fog" args={['#c0e0f2', 72, 128]} />
+      <hemisphereLight intensity={1.8} color="#fff6e0" groundColor="#8f81a8" />
+      <directionalLight position={[26, 16, -18]} intensity={.65} color="#b7d8ff" />
       <directionalLight
         position={[-18, 35, 20]}
-        intensity={2.8}
+        intensity={3.1}
+        color="#fff0d0"
         castShadow={settings.shadows}
         shadow-mapSize={quality === 'high' ? [1024, 1024] : [512, 512]}
         shadow-camera-left={-45}
@@ -750,8 +1052,9 @@ function Scene({ game, quality, collected, onCollect, onLap, onDowngrade }: {
       <Road curve={curve} />
       <StarTrail curve={curve} cartPosition={cartPosition} collected={collected} onCollect={onCollect} />
       <PumpkinCarriage curve={curve} game={game} onLap={onLap} cartPosition={cartPosition} />
-      <Sparkles count={settings.sparkles} scale={[66, 22, 48]} size={2.4} speed={.22} color="#fff2b0" />
-      <CameraRig mode={game.cameraMode} />
+      <Clouds />
+      <Sparkles count={settings.sparkles} scale={[66, 22, 48]} size={2.8} speed={.22} color="#fff2b0" />
+      <CameraRig mode={game.cameraMode} orbiting={game.running} />
       <PerformanceGuard quality={quality} onDowngrade={onDowngrade} />
     </>
   )
@@ -826,7 +1129,7 @@ function App() {
 
       <section className="score-card" aria-label="Collected stars">
         <span className="score-star">★</span>
-        <div><strong>{collected.size}</strong><small>of {STAR_COUNT}</small></div>
+        <div><strong key={collected.size}>{collected.size}</strong><small>of {STAR_COUNT}</small></div>
       </section>
 
       <section className="ride-progress">
